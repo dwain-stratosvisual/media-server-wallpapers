@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'" />
+  <title>Media Server Wallpapers</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <input id="showName" class="show-name" spellcheck="false" />
+    <div class="spacer"></div>
+    <button id="btnNew">New</button>
+    <button id="btnOpen">Open…</button>
+    <button id="btnSave">Save…</button>
+    <button id="btnExample">Load example</button>
+  </header>
+
+  <main>
+    <section class="left">
+      <div class="panel">
+        <h2>Display (show default)</h2>
+        <div class="grid">
+          <label>Resolution
+            <select id="resPreset"></select>
+          </label>
+          <label>Width <input id="resW" type="number" min="320" max="16384" /></label>
+          <label>Height <input id="resH" type="number" min="240" max="16384" /></label>
+          <label>Windows display scaling
+            <select id="scaling"></select>
+          </label>
+        </div>
+        <p class="hint">The label stays in the bottom-right corner, just above the taskbar. It grows with display scaling, the same way the taskbar does. Each machine can override these settings.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Options</h2>
+        <div class="grid two">
+          <label class="check"><input id="optModel" type="checkbox" /> Show MODEL</label>
+          <label class="check"><input id="optSpeed" type="checkbox" /> Show SPEED column</label>
+          <label class="wide">File name <input id="optFile" spellcheck="false" /></label>
+          <label class="wide">d3 Projects folder <input id="optDeploy" spellcheck="false" /></label>
+        </div>
+        <p class="hint">Fields you can use: {nn} {role} {pcname} {model} {ip1} {ip2} … {show}. Example folder: <code id="deployExample"></code></p>
+      </div>
+
+      <div class="panel machines-panel">
+        <div class="row-head">
+          <h2>Machines</h2>
+          <div class="spacer"></div>
+          <button id="btnAddMachine">+ Add machine</button>
+        </div>
+        <div id="machines"></div>
+      </div>
+    </section>
+
+    <section class="right">
+      <div class="panel preview-panel">
+        <div class="row-head">
+          <h2 id="previewTitle">Preview</h2>
+          <div class="spacer"></div>
+          <div class="seg">
+            <button id="viewFull" class="on">Full screen</button>
+            <button id="viewCorner">Corner 1:1</button>
+          </div>
+        </div>
+        <div id="previewWrap" class="preview-wrap">
+          <canvas id="preview"></canvas>
+        </div>
+        <div id="previewInfo" class="hint"></div>
+      </div>
+
+      <div class="panel actions">
+        <button id="btnExportAll" class="primary">Export all PNGs…</button>
+        <button id="btnExportOne">Export selected…</button>
+        <button id="btnCheck">Check folders</button>
+        <button id="btnSendAll" class="primary">Send all to machines</button>
+        <div id="log" class="log"></div>
+      </div>
+    </section>
+  </main>
+
+  <template id="machineTpl">
+    <div class="machine">
+      <div class="m-head">
+        <span class="m-num"></span>
+        <input data-f="role" placeholder="Role" class="m-role" spellcheck="false" />
+        <span class="status"></span>
+        <div class="spacer"></div>
+        <button data-a="up" title="Move up">▲</button>
+        <button data-a="down" title="Move down">▼</button>
+        <button data-a="dup" title="Duplicate, adding 1 to the last number of every IP">Duplicate +1</button>
+        <button data-a="del" title="Delete">✕</button>
+      </div>
+      <div class="m-fields">
+        <label>PC name <input data-f="pcName" spellcheck="false" /></label>
+        <label>Model <input data-f="model" spellcheck="false" /></label>
+        <label>Scaling <select data-f="scaling"></select></label>
+        <label>Resolution <select data-f="res"></select></label>
+        <label class="m-custom">Width <input data-f="width" type="number" /></label>
+        <label class="m-custom">Height <input data-f="height" type="number" /></label>
+      </div>
+      <table class="ports">
+        <thead><tr><th>Port</th><th>Speed</th><th>IP</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="m-foot">
+        <button data-a="addPort">+ Port</button>
+        <div class="spacer"></div>
+        <input data-f="deployFolder" class="m-deploy" placeholder="d3 Projects folder (blank = show default)" spellcheck="false" />
+        <button data-a="browse" title="Choose folder">…</button>
+        <button data-a="connect" class="mac-only" title="Open the share in Finder so it mounts">Connect</button>
+        <button data-a="send">Send</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="render.js"></script>
+  <script src="examples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

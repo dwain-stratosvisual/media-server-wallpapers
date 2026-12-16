@@ -1,0 +1,107 @@
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1500,
+    height: 940,
+    minWidth: 1100,
+    minHeight: 700,
+    backgroundColor: '#161616',
+    title: 'Media Server Wallpapers',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(__dirname, 'index.html'));
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Timed out - machine not reachable')), ms)),
+  ]);
+}
+
+async function isDirectory(dir) {
+  const stat = await withTimeout(fs.promises.stat(dir), 8000);
+  return stat.isDirectory();
+}
+
+ipcMain.handle('show:open', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const res = await dialog.showOpenDialog(win, {
+    filters: [{ name: 'Wallpaper show', extensions: ['json'] }],
+    properties: ['openFile'],
+  });
+  if (res.canceled || !res.filePaths.length) return null;
+  const file = res.filePaths[0];
+  return { path: file, data: JSON.parse(await fs.promises.readFile(file, 'utf8')) };
+});
+
+ipcMain.handle('show:save', async (e, data, suggestedName) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const res = await dialog.showSaveDialog(win, {
+    defaultPath: suggestedName,
+    filters: [{ name: 'Wallpaper show', extensions: ['json'] }],
+  });
+  if (res.canceled || !res.filePath) return null;
+  await fs.promises.writeFile(res.filePath, JSON.stringify(data, null, 2), 'utf8');
+  return res.filePath;
+});
+
+ipcMain.handle('autosave:read', async () => {
+  try {
+    return JSON.parse(await fs.promises.readFile(path.join(app.getPath('userData'), 'last-show.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('autosave:write', async (e, data) => {
+  await fs.promises.writeFile(path.join(app.getPath('userData'), 'last-show.json'), JSON.stringify(data), 'utf8');
+});
+
+ipcMain.handle('folder:choose', async (e, title) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const res = await dialog.showOpenDialog(win, { title, properties: ['openDirectory', 'createDirectory'] });
+  if (res.canceled || !res.filePaths.length) return null;
+  return res.filePaths[0];
+});
+
+ipcMain.handle('folder:check', async (e, dir) => {
+  try {
+    if (!dir) return { ok: false, error: 'No folder set' };
+    return (await isDirectory(dir)) ? { ok: true } : { ok: false, error: 'Not a folder' };
+  } catch (err) {
+    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message };
+  }
+});
+
+// Writes into an existing folder only; never creates folders.
+ipcMain.handle('file:write', async (e, dir, name, bytes) => {
+  try {
+    if (!dir) return { ok: false, error: 'No folder set' };
+    if (!(await isDirectory(dir))) return { ok: false, error: 'Not a folder' };
+    const target = path.join(dir, path.basename(name));
+    await withTimeout(fs.promises.writeFile(target, Buffer.from(bytes)), 15000);
+    return { ok: true, path: target };
+  } catch (err) {
+    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message };
+  }
+});
+
+ipcMain.handle('folder:reveal', async (e, dir) => {
+  if (dir) await shell.openPath(dir);
+});
+
+ipcMain.handle('smb:open', async (e, url) => {
+  if (typeof url === 'string' && url.startsWith('smb://')) await shell.openExternal(url);
+});
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => app.quit());

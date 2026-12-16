@@ -1,0 +1,72 @@
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build:win
+      - name: Zip
+        shell: pwsh
+        run: |
+          Rename-Item "dist/Media Server Wallpapers-win32-x64" "Media Server Wallpapers (Windows)"
+          7z a -tzip "dist/MediaServerWallpapers-Windows.zip" "./dist/Media Server Wallpapers (Windows)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/MediaServerWallpapers-Windows.zip
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mac
+      - name: Ad-hoc sign and zip
+        run: |
+          cd dist
+          for a in arm64 x64; do
+            app="Media Server Wallpapers-darwin-$a/Media Server Wallpapers.app"
+            codesign --force --deep --sign - "$app"
+            codesign --verify --deep --strict "$app"
+          done
+          ditto -c -k --keepParent "Media Server Wallpapers-darwin-arm64/Media Server Wallpapers.app" MediaServerWallpapers-Mac-AppleSilicon.zip
+          ditto -c -k --keepParent "Media Server Wallpapers-darwin-x64/Media Server Wallpapers.app" MediaServerWallpapers-Mac-Intel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/MediaServerWallpapers-Mac-*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.zip
+          generate_release_notes: true
+          body: |
+            **Windows:** download `MediaServerWallpapers-Windows.zip`, unzip, run `Media Server Wallpapers.exe`. At the SmartScreen warning choose **More info → Run anyway**.
+            **Mac:** download the Apple Silicon (M1 or newer) or Intel zip, unzip, then right-click the app and choose **Open**. On newer macOS versions use **System Settings → Privacy & Security → Open Anyway**.

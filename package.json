@@ -1,0 +1,20 @@
+{
+  "name": "media-server-wallpapers",
+  "version": "1.0.0",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron test/smoke.js /tmp/smoke",
+    "build:win": "electron-packager . \"Media Server Wallpapers\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=\"^/(test|dist)\"",
+    "build:mac": "electron-packager . \"Media Server Wallpapers\" --platform=darwin --arch=arm64,x64 --out=dist --overwrite --asar --app-bundle-id=com.mediaserverwallpapers.app --ignore=\"^/(test|dist)\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "description": "Builds labelled desktop wallpapers for media servers",
+  "devDependencies": {
+    "@electron/packager": "^18.4.4",
+    "electron": "^45.8.0"
+  },
+  "productName": "Media Server Wallpapers"
+}
