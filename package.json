@@ -1,12 +1,12 @@
 {
   "name": "media-server-wallpapers",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "smoke": "electron test/smoke.js /tmp/smoke",
-    "build:win": "electron-packager . \"Media Server Wallpapers\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=\"^/(test|dist)\"",
-    "build:mac": "electron-packager . \"Media Server Wallpapers\" --platform=darwin --arch=arm64,x64 --out=dist --overwrite --asar --app-bundle-id=com.mediaserverwallpapers.app --ignore=\"^/(test|dist)\""
+    "build:win": "electron-packager . \"Media Server Wallpapers\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=\"^/(test|dist|scripts|\\.github)\"",
+    "build:mac": "electron-packager . \"Media Server Wallpapers\" --platform=darwin --arch=arm64,x64 --out=dist --overwrite --asar --app-bundle-id=com.mediaserverwallpapers.app --ignore=\"^/(test|dist|scripts|\\.github)\""
   },
   "keywords": [],
   "author": "",
