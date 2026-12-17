@@ -32,7 +32,7 @@ jobs:
   mac:
     runs-on: ubuntu-latest
     env:
-      RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+      CODESIGN_TOOL_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,13 +43,14 @@ jobs:
       - run: npm run build:mac
       - name: Install rcodesign
         run: |
-          curl -sSL "$RCODESIGN_URL" | tar xz -C /tmp
-          echo "$(dirname "$(find /tmp -name rcodesign -type f | head -1)")" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/rcodesign"
+          curl -sSL "$CODESIGN_TOOL_URL" | tar xz -C "$RUNNER_TEMP/rcodesign" --strip-components=1
+          echo "$RUNNER_TEMP/rcodesign" >> "$GITHUB_PATH"
       - name: Ad-hoc sign and zip
         run: |
           cd dist
           for a in arm64 x64; do
-            rcodesign sign "Media Server Wallpapers-darwin-$a/Media Server Wallpapers.app"
+            rcodesign sign -C /dev/null "Media Server Wallpapers-darwin-$a/Media Server Wallpapers.app"
           done
           (cd "Media Server Wallpapers-darwin-arm64" && python3 ../../scripts/zip-app.py "Media Server Wallpapers.app" ../MediaServerWallpapers-Mac-AppleSilicon.zip)
           (cd "Media Server Wallpapers-darwin-x64" && python3 ../../scripts/zip-app.py "Media Server Wallpapers.app" ../MediaServerWallpapers-Mac-Intel.zip)
