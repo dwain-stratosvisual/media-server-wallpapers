@@ -1,6 +1,10 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFileSync } = require('child_process');
+const { createConnector } = require('./connect');
+
+let connector;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -74,34 +78,45 @@ ipcMain.handle('folder:choose', async (e, title) => {
 });
 
 ipcMain.handle('folder:check', async (e, dir) => {
+  if (!dir) return { ok: false, error: 'No folder set', steps: [] };
+  const c = await connector.prepare(dir);
+  if (!c.ok) return c;
   try {
-    if (!dir) return { ok: false, error: 'No folder set' };
-    return (await isDirectory(dir)) ? { ok: true } : { ok: false, error: 'Not a folder' };
+    return (await isDirectory(c.dir)) ? { ok: true, steps: c.steps } : { ok: false, error: 'Not a folder', steps: c.steps };
   } catch (err) {
-    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message };
+    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message, steps: c.steps };
   }
 });
 
 // Writes into an existing folder only; never creates folders.
 ipcMain.handle('file:write', async (e, dir, name, bytes) => {
+  if (!dir) return { ok: false, error: 'No folder set', steps: [] };
+  const c = await connector.prepare(dir);
+  if (!c.ok) return c;
   try {
-    if (!dir) return { ok: false, error: 'No folder set' };
-    if (!(await isDirectory(dir))) return { ok: false, error: 'Not a folder' };
-    const target = path.join(dir, path.basename(name));
+    if (!(await isDirectory(c.dir))) return { ok: false, error: 'Not a folder', steps: c.steps };
+    const target = path.join(c.dir, path.basename(name));
     await withTimeout(fs.promises.writeFile(target, Buffer.from(bytes)), 15000);
-    return { ok: true, path: target };
+    return { ok: true, path: target, steps: c.steps };
   } catch (err) {
-    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message };
+    return { ok: false, error: err.code === 'ENOENT' ? 'Folder not found' : err.message, steps: c.steps };
   }
+});
+
+ipcMain.handle('folder:connect', async (e, dir) => {
+  if (!dir) return { ok: false, error: 'No folder set', steps: [] };
+  const c = await connector.prepare(dir);
+  if (c.ok) await shell.openPath(c.dir);
+  return c;
 });
 
 ipcMain.handle('folder:reveal', async (e, dir) => {
   if (dir) await shell.openPath(dir);
 });
 
-ipcMain.handle('smb:open', async (e, url) => {
-  if (typeof url === 'string' && url.startsWith('smb://')) await shell.openExternal(url);
+app.whenReady().then(() => {
+  connector = createConnector({ mountRoot: path.join(app.getPath('userData'), 'mounts') });
+  createWindow();
 });
-
-app.whenReady().then(createWindow);
+app.on('will-quit', () => connector && connector.cleanupSync(execFileSync));
 app.on('window-all-closed', () => app.quit());

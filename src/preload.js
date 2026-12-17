@@ -10,5 +10,5 @@ contextBridge.exposeInMainWorld('api', {
   checkFolder: (dir) => ipcRenderer.invoke('folder:check', dir),
   writeFile: (dir, name, bytes) => ipcRenderer.invoke('file:write', dir, name, bytes),
   revealFolder: (dir) => ipcRenderer.invoke('folder:reveal', dir),
-  openSmb: (url) => ipcRenderer.invoke('smb:open', url),
+  connectFolder: (dir) => ipcRenderer.invoke('folder:connect', dir),
 });

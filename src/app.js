@@ -1,8 +1,6 @@
 (function () {
   const api = window.api;
   const $ = (id) => document.getElementById(id);
-  const isMac = api.platform === 'darwin';
-  if (isMac) document.body.classList.add('mac');
 
   const DEFAULT_DEPLOY = '\\\\{ip1}\\d3 Projects';
   const PRESETS = [
@@ -58,14 +56,6 @@
 
   function deployFolderFor(m, i) {
     return fill(m.deployFolder || show.options.deployFolder || DEFAULT_DEPLOY, m, i).trim();
-  }
-
-  function smbUrlFor(m, i) {
-    const unc = fill(show.options.deployFolder || DEFAULT_DEPLOY, m, i);
-    const parts = unc.replace(/^\\\\/, '').split('\\').filter(Boolean);
-    if (unc.startsWith('\\\\') && parts.length >= 2) return 'smb://Guest:@' + parts.map(encodeURIComponent).join('/');
-    const ip = (m.ports && m.ports[0] && m.ports[0].ip) || m.pcName;
-    return ip ? `smb://Guest:@${encodeURIComponent(ip)}/d3%20Projects` : null;
   }
 
   function bumpIp(ip, by) {
@@ -298,9 +288,13 @@
         const dir = await api.chooseFolder(`d3 Projects folder for ${m.role || 'machine ' + (i + 1)}`);
         if (dir) { m.deployFolder = dir; changed(true); }
       });
-      act('connect', () => {
-        const url = smbUrlFor(m, i);
-        if (url) { api.openSmb(url); log(`Opening ${url} in Finder. Once it mounts, use … to pick the folder.`); }
+      act('connect', async () => {
+        const dir = deployFolderFor(m, i);
+        setStatus(i, 'busy', 'connecting…');
+        const res = await api.connectFolder(dir);
+        logSteps(res);
+        setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'connected' : 'failed');
+        log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
       });
       act('send', () => sendMachines([i]));
 
@@ -377,10 +371,8 @@
     api.revealFolder(dir);
   }
 
-  function macUncProblem(dir) {
-    return isMac && dir.startsWith('\\\\')
-      ? 'Windows network path. Click Connect, then use … to pick the mounted folder'
-      : null;
+  function logSteps(res) {
+    (res.steps || []).forEach((st) => log(`  ${st}`));
   }
 
   async function checkFolders() {
@@ -388,10 +380,9 @@
     await Promise.all(
       show.machines.map(async (m, i) => {
         const dir = deployFolderFor(m, i);
-        const problem = macUncProblem(dir);
-        if (problem) { setStatus(i, 'err', 'not mounted'); log(`✗ ${i + 1}. ${m.role}: ${problem}`, 'err'); return; }
         setStatus(i, 'busy', 'checking…');
         const res = await api.checkFolder(dir);
+        logSteps(res);
         setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'folder found' : 'not found');
         log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
       })
@@ -407,10 +398,9 @@
         const m = show.machines[i];
         const dir = deployFolderFor(m, i);
         const name = fileNameFor(m, i);
-        const problem = macUncProblem(dir);
-        if (problem) { setStatus(i, 'err', 'not mounted'); log(`✗ ${i + 1}. ${m.role}: ${problem}`, 'err'); return; }
         setStatus(i, 'busy', 'sending…');
         const res = await api.writeFile(dir, name, await renderToBytes(m, met));
+        logSteps(res);
         if (res.ok) { ok++; setStatus(i, 'ok', 'sent'); log(`✓ ${i + 1}. ${m.role} → ${res.path}`, 'ok'); }
         else { setStatus(i, 'err', 'failed'); log(`✗ ${i + 1}. ${m.role} → ${dir} · ${res.error}`, 'err'); }
       })

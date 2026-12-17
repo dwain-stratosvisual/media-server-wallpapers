@@ -70,7 +70,6 @@ code { color: #aaa; }
 .status.ok { background: #1f3d25; color: #7fd58f; }
 .status.err { background: #4a1f1f; color: #ff9b9b; }
 .status.busy { background: #333; color: #aaa; }
-body:not(.mac) .mac-only { display: none; }
 
 .preview-wrap { background: #000; border: 1px solid #333; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .preview-wrap.full canvas { width: 100%; height: auto; display: block; }

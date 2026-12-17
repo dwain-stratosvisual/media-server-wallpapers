@@ -4,7 +4,109 @@ const path = require('path');
 const fs = require('fs');
 const out = process.argv[process.argv.length - 1];
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
+
+async function connectorTests() {
+  const assert = require('assert');
+  const { createConnector, parseShare } = require('../src/connect.js');
+  const fake = (handler) => {
+    const calls = [];
+    const run = async (cmd, args) => { calls.push([cmd, ...args].join(' ')); return (handler && handler(cmd, args, calls)) || { ok: true, stdout: '', stderr: '' }; };
+    return { run, calls };
+  };
+  const fail = (code, text) => ({ ok: false, code: 2, stdout: '', stderr: `System error ${code} has occurred.\n\n${text || ''}` });
+  const win = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'win32', run: f.run, net: 'net' }) }; };
+  const mac = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'darwin', run: f.run, mountRoot: '/m', mkdir: async () => {} }) }; };
+  const dir = '\\\\192.168.10.201\\d3 Projects';
+  const tests = {
+    'parse share paths': async () => {
+      assert.deepStrictEqual(parseShare('\\\\10.0.0.1\\d3 Projects\\wall'), { host: '10.0.0.1', share: 'd3 Projects', sub: ['wall'], unc: '\\\\10.0.0.1\\d3 Projects' });
+      assert.strictEqual(parseShare('smb://10.0.0.1/d3%20Projects').share, 'd3 Projects');
+      assert.strictEqual(parseShare('C:\\Users\\x'), null);
+      assert.strictEqual(parseShare('/tmp/x'), null);
+    },
+    'win: guest with blank password first': async () => {
+      const { f, c } = win();
+      const r = await c.prepare(dir + '\\sub');
+      assert.ok(r.ok); assert.strictEqual(r.dir, dir + '\\sub');
+      assert.deepStrictEqual(f.calls, ['net use ' + dir + '  /user:guest /persistent:no']);
+    },
+    'win: other sign-in in the way -> sign out, guest again': async () => {
+      let n = 0;
+      const { f, c } = win((cmd, args) => {
+        if (args[0] === 'use' && args.length === 1) return { ok: true, stdout: 'OK           \\\\192.168.10.201\\d3 Projects   Microsoft Windows Network\nOK           \\\\192.168.10.201\\IPC$   Microsoft Windows Network\nOK      Z:   \\\\other\\share   Microsoft Windows Network\n', stderr: '' };
+        if (args.includes('/user:guest') && n++ === 0) return fail(1219);
+      });
+      const r = await c.prepare(dir);
+      assert.ok(r.ok, r.error);
+      assert.ok(f.calls.includes('net use ' + dir + ' /delete /y'));
+      assert.ok(f.calls.includes('net use \\\\192.168.10.201\\IPC$ /delete /y'));
+      assert.ok(!f.calls.some((x) => x.includes('other')), 'must not touch other machines');
+      assert.strictEqual(f.calls.filter((x) => x.includes('/user:guest')).length, 2);
+    },
+    'win: guest refused -> host\\guest': async () => {
+      const { f, c } = win((cmd, args) => (args.includes('/user:guest') ? fail(1326) : null));
+      const r = await c.prepare(dir);
+      assert.ok(r.ok, r.error);
+      assert.ok(f.calls.some((x) => x.includes('/user:192.168.10.201\\guest')));
+    },
+    'win: unreachable -> no retries': async () => {
+      const { f, c } = win(() => fail(53));
+      const r = await c.prepare(dir);
+      assert.ok(!r.ok && /not reachable/.test(r.error)); assert.strictEqual(f.calls.length, 1);
+    },
+    'win: guest blocked by policy': async () => {
+      const { c } = win(() => fail(1272, 'You cannot access this shared folder because your organization security policies block unauthenticated guest access.'));
+      const r = await c.prepare(dir);
+      assert.ok(!r.ok && /blocking guest/.test(r.error));
+    },
+    'win: mapped drive is left alone and reported': async () => {
+      const { f, c } = win((cmd, args) => {
+        if (args.length === 1) return { ok: true, stdout: 'OK      Y:   \\\\192.168.10.201\\d3 Projects   Microsoft Windows Network\n', stderr: '' };
+        if (args.some((a) => a.startsWith('/user:'))) return fail(1219);
+      });
+      const r = await c.prepare(dir);
+      assert.ok(!r.ok && /Drive Y:/.test(r.error), r.error);
+      assert.ok(!f.calls.some((x) => x.includes('Y:')));
+    },
+    'win: same share at once -> one sign-in': async () => {
+      const { f, c } = win();
+      const [a, b] = await Promise.all([c.prepare(dir), c.prepare(dir + '\\x')]);
+      assert.ok(a.ok && b.ok); assert.strictEqual(b.dir, dir + '\\x'); assert.strictEqual(f.calls.length, 1);
+    },
+    'win: local folders untouched': async () => {
+      const { f, c } = win();
+      const r = await c.prepare('C:\\exports');
+      assert.ok(r.ok && r.dir === 'C:\\exports' && f.calls.length === 0);
+    },
+    'mac: reuse existing guest mount': async () => {
+      const { f, c } = mac((cmd) => (cmd === '/sbin/mount' ? { ok: true, stdout: '//guest@192.168.10.201/d3%20Projects on /Volumes/d3 Projects (smbfs, nodev, nosuid, mounted by me)\n', stderr: '' } : null));
+      const r = await c.prepare(dir + '\\sub');
+      assert.ok(r.ok); assert.strictEqual(r.dir, '/Volumes/d3 Projects/sub'); assert.strictEqual(f.calls.length, 1);
+    },
+    'mac: other user mounted -> eject, mount as guest': async () => {
+      const { f, c } = mac((cmd) => (cmd === '/sbin/mount' ? { ok: true, stdout: '//d3@192.168.10.201/d3%20Projects on /Volumes/d3 Projects (smbfs, nodev)\n', stderr: '' } : null));
+      const r = await c.prepare(dir);
+      assert.ok(r.ok, r.error);
+      assert.ok(f.calls.includes('/sbin/umount /Volumes/d3 Projects'));
+      assert.ok(f.calls.includes('/sbin/mount_smbfs -N //guest:@192.168.10.201/d3%20Projects /m/192.168.10.201_d3_Projects'));
+      assert.strictEqual(r.dir, '/m/192.168.10.201_d3_Projects');
+    },
+    'mac: guest refused -> host;guest': async () => {
+      let n = 0;
+      const { f, c } = mac((cmd) => (cmd === '/sbin/mount_smbfs' && n++ === 0 ? { ok: false, code: 77, stdout: '', stderr: 'mount_smbfs: server rejected the connection: Authentication error' } : null));
+      const r = await c.prepare(dir);
+      assert.ok(r.ok, r.error);
+      assert.ok(f.calls.some((x) => x.includes('//192.168.10.201;guest:@192.168.10.201/d3%20Projects')));
+    },
+  };
+  let failed = 0;
+  for (const [name, fn] of Object.entries(tests)) {
+    try { await fn(); console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, '-', e.message); }
+  }
+  console.log(`connector tests: ${Object.keys(tests).length - failed}/${Object.keys(tests).length} passed`);
+}
 app.whenReady().then(async () => {
+  await connectorTests();
   require('../src/main.js');
   const win = new BrowserWindow({
     width: 1500, height: 940, show: false,
