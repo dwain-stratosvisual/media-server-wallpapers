@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 const { createConnector } = require('./connect');
+const discover = require('./discover');
 
 let connector;
 
@@ -113,6 +114,37 @@ ipcMain.handle('folder:connect', async (e, dir) => {
 ipcMain.handle('folder:reveal', async (e, dir) => {
   if (dir) await shell.openPath(dir);
 });
+
+let scanState = null;
+
+ipcMain.handle('net:interfaces', () => discover.listInterfaces());
+
+ipcMain.handle('net:scan', async (e, address, prefix) => {
+  if (scanState) return { ok: false, error: 'A scan is already running' };
+  const state = { cancelled: false };
+  scanState = state;
+  const send = (ch, data) => { if (!e.sender.isDestroyed()) e.sender.send(ch, data); };
+  let last = 0;
+  try {
+    const res = await discover.scan({
+      address,
+      prefix,
+      isCancelled: () => state.cancelled,
+      onFound: (host) => send('net:scan-found', host),
+      onProgress: (sent, total, found) => {
+        const now = Date.now();
+        if (now - last > 200 || sent === total) { last = now; send('net:scan-progress', { sent, total, found }); }
+      },
+    });
+    return { ok: true, cancelled: state.cancelled, ...res };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  } finally {
+    scanState = null;
+  }
+});
+
+ipcMain.handle('net:scan-cancel', () => { if (scanState) scanState.cancelled = true; });
 
 app.whenReady().then(() => {
   connector = createConnector({ mountRoot: path.join(app.getPath('userData'), 'mounts') });

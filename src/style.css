@@ -93,3 +93,30 @@ code { color: #aaa; }
 ::-webkit-scrollbar-track { background: #161616; }
 ::-webkit-scrollbar-thumb { background: #333; border-radius: 5px; }
 ::-webkit-scrollbar-thumb:hover { background: #444; }
+
+.tabs { display: flex; gap: 0; margin-left: 16px; }
+.tabs button { border-radius: 0; padding: 6px 14px; }
+.tabs button:first-child { border-radius: 4px 0 0 4px; }
+.tabs button:last-child { border-radius: 0 4px 4px 0; }
+.tabs button.on { background: #2f5fbf; border-color: #3b6fd6; color: #fff; }
+main.tab.hidden { display: none; }
+
+.net-ports, .net-machines, .net-found { width: 100%; border-collapse: collapse; }
+.net-ports th, .net-machines th, .net-found th { text-align: left; font-weight: 500; color: #777; font-size: 11px; padding: 2px 4px; }
+.net-ports td, .net-machines td, .net-found td { padding: 3px 4px; vertical-align: top; }
+.net-ports td input, .net-ports td select { width: 100%; }
+.net-ports td:first-child { color: #ccc; white-space: nowrap; padding-top: 7px; }
+.net-machines tr.selected td { background: #1d2a44; }
+.net-machines td select { width: 100%; }
+.net-machines .issues { font-size: 11px; line-height: 1.4; padding-top: 0; }
+.net-machines .issues .e { color: #ff9b9b; }
+.net-machines .issues .w { color: #d9b36c; }
+.net-found td { font-size: 12px; }
+.net-found tr.known td:first-child { color: #7fd58f; }
+.net-found td select { width: 100%; }
+#netIface { max-width: 280px; }
+.script-preview {
+  margin: 0; max-height: 360px; overflow: auto; background: #121212; border: 1px solid #2a2a2a;
+  border-radius: 4px; padding: 8px; font: 11px ui-monospace, Consolas, Menlo, monospace; color: #bbb; white-space: pre;
+}
+.actions .spacer { flex: 1; }

@@ -148,6 +148,24 @@ app.whenReady().then(async () => {
   await new Promise((r) => setTimeout(r, 3000));
   console.log(await win.webContents.executeJavaScript(`document.getElementById('log').innerText`));
   console.log('deployed:', fs.readdirSync('/tmp/deploytest', { recursive: true }).join(', '));
+  const net = await win.webContents.executeJavaScript(`(async () => {
+    document.querySelector('[data-tab="tabNetwork"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    const ports = document.querySelectorAll('#netPorts tr').length;
+    const machines = document.querySelectorAll('#netMachines tr:not(:has(.issues))').length;
+    const ready = document.querySelectorAll('#netMachines .status.ok').length;
+    const bad = [...document.querySelectorAll('#netMachines .issues .e')].map((e) => e.textContent);
+    const preview = document.getElementById('netPreview').textContent;
+    const ifaces = [...document.getElementById('netIface').options].map((o) => o.text);
+    document.getElementById('netSendAll').click();
+    await new Promise((r) => setTimeout(r, 2500));
+    return { ports, machines, ready, bad, previewStart: preview.split('\\n').slice(5, 8), ifaces, log: document.getElementById('netLog').innerText };
+  })()`);
+  console.log('network tab:', JSON.stringify({ ...net, log: undefined }, null, 1));
+  console.log(net.log);
+  console.log('script files:', fs.readdirSync('/tmp/deploytest/passion-dir').join(', '));
+  const img2 = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(out, 'ui-network.png'), img2.toPNG());
   console.log('done', result.files.length);
   app.quit();
 });

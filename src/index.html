@@ -9,6 +9,10 @@
 <body>
   <header>
     <input id="showName" class="show-name" spellcheck="false" />
+    <nav class="tabs">
+      <button data-tab="tabWallpapers" class="on">Wallpapers</button>
+      <button data-tab="tabNetwork">Configure Server Network Adapters</button>
+    </nav>
     <div class="spacer"></div>
     <button id="btnNew">New</button>
     <button id="btnOpen">Open…</button>
@@ -16,7 +20,7 @@
     <button id="btnExample">Load example</button>
   </header>
 
-  <main>
+  <main id="tabWallpapers" class="tab">
     <section class="left">
       <div class="panel">
         <h2>Display (show default)</h2>
@@ -75,7 +79,67 @@
         <button id="btnExportOne">Export selected…</button>
         <button id="btnCheck">Check folders</button>
         <button id="btnSendAll" class="primary">Send all to machines</button>
+        <div class="spacer"></div>
+        <button data-copylog="log">Copy log</button>
         <div id="log" class="log"></div>
+      </div>
+    </section>
+  </main>
+
+  <main id="tabNetwork" class="tab hidden">
+    <section class="left">
+      <div class="panel">
+        <h2>Windows adapters</h2>
+        <table class="net-ports">
+          <thead><tr><th>Port (from machines)</th><th>Windows adapter</th><th>Subnet mask</th><th>Gateway</th><th>DNS</th></tr></thead>
+          <tbody id="netPorts"></tbody>
+        </table>
+        <p class="hint">disguise names its adapters by port letter, for example "A - d3net 1Gbit", so "A" finds that adapter. You can also type the full adapter name. Leave it blank to skip that port. The IPs come from the machines on the Wallpapers tab.</p>
+        <label class="check"><input id="netRename" type="checkbox" /> Rename each computer to its PC name</label>
+      </div>
+
+      <div class="panel">
+        <div class="row-head">
+          <h2>Scripts</h2>
+          <div class="spacer"></div>
+          <button id="netExport" class="primary">Export scripts to folder or drive…</button>
+          <button id="netSendAll" class="primary">Send scripts to machines</button>
+        </div>
+        <table class="net-machines">
+          <thead><tr><th>#</th><th>Role</th><th>PC name</th><th>Send to</th><th></th><th></th></tr></thead>
+          <tbody id="netMachines"></tbody>
+        </table>
+        <p class="hint">Each machine gets a .bat and a .ps1 file. On the server, double-click the .bat and approve the administrator prompt. The script shows the changes, asks you to type Y to apply them, then asks before restarting. "Send to" copies both files into that machine's d3 Projects folder, signing in as guest.</p>
+      </div>
+    </section>
+
+    <section class="right">
+      <div class="panel">
+        <div class="row-head">
+          <h2>Find machines</h2>
+          <div class="spacer"></div>
+          <select id="netIface"></select>
+          <button id="netIfaceRefresh" title="Refresh adapter list">↻</button>
+          <button id="netScan" class="primary">Scan</button>
+        </div>
+        <div id="netScanInfo" class="hint">Pick the adapter connected to the servers, then Scan. Freshly reimaged servers show up with their factory name (for example GX3-4488).</div>
+        <table class="net-found">
+          <thead><tr><th>Name</th><th>IP</th><th>MAC</th><th>Assign to</th></tr></thead>
+          <tbody id="netFound"></tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <div class="row-head">
+          <h2 id="netPreviewTitle">Script preview</h2>
+        </div>
+        <pre id="netPreview" class="script-preview"></pre>
+      </div>
+
+      <div class="panel actions">
+        <div class="spacer"></div>
+        <button data-copylog="netLog">Copy log</button>
+        <div id="netLog" class="log"></div>
       </div>
     </section>
   </main>
@@ -117,6 +181,8 @@
 
   <script src="render.js"></script>
   <script src="examples.js"></script>
+  <script src="netscript.js"></script>
   <script src="app.js"></script>
+  <script src="network-tab.js"></script>
 </body>
 </html>

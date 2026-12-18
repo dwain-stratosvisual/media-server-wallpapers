@@ -32,6 +32,7 @@
     );
     if (!s.options.deployFolder) s.options.deployFolder = DEFAULT_DEPLOY;
     s.machines = (s.machines || []).map((m) => Object.assign({ role: '', pcName: '', model: '', ports: [] }, m));
+    s.network = Object.assign({ ports: {}, renameComputer: true }, s.network);
     return s;
   }
 
@@ -91,12 +92,14 @@
   }
 
   let saveTimer;
-  function changed(structural) {
+  const listeners = [];
+  function changed(structural, source) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => api.writeAutosave(show), 400);
     if (structural) renderMachines();
     schedulePreview();
     updateDeployExample();
+    listeners.forEach((fn) => fn(!!structural, source));
   }
 
   // ---------- show-level controls ----------
@@ -454,6 +457,17 @@
     $('btnExportAll').addEventListener('click', () => exportMachines(show.machines.map((_, i) => i)));
     $('btnExportOne').addEventListener('click', () => show.machines[selected] && exportMachines([selected]));
     $('btnCheck').addEventListener('click', checkFolders);
+    document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('main.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.tab));
+      listeners.forEach((fn) => fn(true, 'tab'));
+    }));
+    document.querySelectorAll('[data-copylog]').forEach((b) => b.addEventListener('click', async () => {
+      await navigator.clipboard.writeText($(b.dataset.copylog).innerText);
+      const t = b.textContent;
+      b.textContent = 'Copied';
+      setTimeout(() => (b.textContent = t), 1200);
+    }));
     $('btnSendAll').addEventListener('click', () => {
       if (!show.machines.length) return;
       if (confirm(`Copy ${show.machines.length} wallpaper(s) into each machine's d3 Projects folder?`)) {
@@ -470,6 +484,15 @@
     setShow(saved && saved.machines ? saved : EXAMPLES.newShow());
     log('Ready. Your work is saved automatically. Use Save… to keep a copy of the show file.');
   }
+
+  window.APP = {
+    get show() { return show; },
+    changed,
+    onChange: (fn) => listeners.push(fn),
+    fill,
+    fileNameFor,
+    deployFolderFor,
+  };
 
   init();
 })();
