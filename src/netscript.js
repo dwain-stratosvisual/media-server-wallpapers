@@ -21,7 +21,11 @@
   function portSettings(show, label) {
     const all = (show.network && show.network.ports) || {};
     const key = Object.keys(all).find((k) => k.toLowerCase() === String(label).trim().toLowerCase());
-    return Object.assign({ adapter: defaultAdapterFor(label), prefix: 24, gateway: '', dns: '', rename: '' }, key ? all[key] : {});
+    const st = Object.assign({ adapter: defaultAdapterFor(label), prefix: 24, gateway: '', dns: '' }, key ? all[key] : {});
+    // v1.3.0 stored a separate new name; it now means "rename to the port name".
+    if (st.renameToPort === undefined) st.renameToPort = !!String(st.rename || '').trim();
+    delete st.rename;
+    return st;
   }
 
   function splitList(v) {
@@ -43,19 +47,12 @@
       a.ports.push(label);
       a.addresses.push({ ip: String(p.ip || '').trim(), prefix: Number(st.prefix) || 24 });
       if (!a.gateway && st.gateway) a.gateway = String(st.gateway).trim();
-      const rn = String(st.rename || '').trim();
+      const rn = st.renameToPort ? label : '';
       if (rn && !a.renames.includes(rn)) a.renames.push(rn);
       if (!a.rename && rn) a.rename = rn;
       splitList(st.dns).forEach((d) => { if (!a.dns.includes(d)) a.dns.push(d); });
     });
     return { adapters, skipped };
-  }
-
-  // Mirrors the script's Find-Adapter rule: exact name, or name starting with match + space/hyphen.
-  function adapterMatches(match, name) {
-    const m = String(match).toLowerCase();
-    const n = String(name).toLowerCase();
-    return n === m || (n.startsWith(m) && /^[\s-]/.test(n.slice(m.length)));
   }
 
   function validateMachine(show, m) {
@@ -69,7 +66,7 @@
       else if (!NAME_RE.test(name) || /^\d+$/.test(name)) errors.push(`PC name "${name}" can only use letters, numbers and hyphens, not at the start or end`);
     }
     const p = plan(show, m);
-    if (!p.adapters.length) errors.push('No ports have a Windows adapter set');
+    if (!p.adapters.length) errors.push('No ports have a current adapter name set');
     p.adapters.forEach((a) => {
       a.addresses.forEach((ad, k) => {
         if (!IP_RE.test(ad.ip)) errors.push(`${a.ports[k]}: "${ad.ip || '(blank)'}" is not a valid IP`);
@@ -77,17 +74,16 @@
       });
       if (a.gateway && !IP_RE.test(a.gateway)) errors.push(`Adapter ${a.match}: gateway "${a.gateway}" is not a valid IP`);
       a.dns.filter((d) => !IP_RE.test(d)).forEach((d) => errors.push(`Adapter ${a.match}: DNS "${d}" is not a valid IP`));
-      if (a.renames.length > 1) errors.push(`${a.ports.join(', ')} share adapter "${a.match}" but have different new names: ${a.renames.join(' / ')}`);
+      if (a.renames.length > 1) errors.push(`${a.ports.join(', ')} share adapter "${a.match}" and are all set to rename it. Untick rename on all but one`);
       if (a.rename) {
-        if (a.rename.length > 64) errors.push(`New adapter name "${a.rename}" is longer than 64 characters`);
-        else if (/[\x00-\x1f"\\/]/.test(a.rename)) errors.push(`New adapter name "${a.rename}" can't contain quotes, slashes or backslashes`);
-        else if (!adapterMatches(a.match, a.rename)) warnings.push(`New adapter name "${a.rename}" doesn't start with "${a.match}", so this script won't find that adapter if you run it again`);
+        if (a.rename.length > 64) errors.push(`Port name "${a.rename}" is longer than 64 characters, too long for an adapter name`);
+        else if (/[\x00-\x1f"\\/]/.test(a.rename)) errors.push(`Port name "${a.rename}" can't be an adapter name (no quotes, slashes or backslashes)`);
       }
       if (a.ports.length > 1) warnings.push(`${a.ports.join(', ')} all go on adapter "${a.match}". All of those IPs are added to that one adapter (no VLAN tagging)`);
     });
     const targets = p.adapters.filter((a) => a.rename).map((a) => a.rename.toLowerCase());
     targets.filter((t, k) => targets.indexOf(t) !== k).forEach((t) => errors.push(`Two adapters would both be renamed "${t}"`));
-    if (p.skipped.length) warnings.push(`Not configured (no Windows adapter set): ${p.skipped.join(', ')}`);
+    if (p.skipped.length) warnings.push(`Not configured (no current adapter name set): ${p.skipped.join(', ')}`);
     return { errors, warnings };
   }
 
@@ -187,7 +183,11 @@ Write-Host ''
 
 $problems = @()
 foreach ($a in $Adapters) {
-  try { $a.Adapter = Find-Adapter $a.Match } catch { $problems += $_.Exception.Message }
+  try { $a.Adapter = Find-Adapter $a.Match } catch {
+    $err = $_.Exception.Message
+    $renamed = @(if ($a.Rename) { Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $a.Rename } })
+    if ($renamed.Count -eq 1) { $a.Adapter = $renamed[0] } else { $problems += $err }
+  }
 }
 foreach ($a in $Adapters) {
   if (-not $a.Adapter -or -not $a.Rename -or $a.Adapter.Name -eq $a.Rename) { continue }

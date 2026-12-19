@@ -33,7 +33,7 @@ const tests = {
   'editor trunk ports skipped until an adapter is set': () => {
     const s = passion();
     const r = N.validateMachine(s, s.machines[7]);
-    assert.ok(r.errors.includes('No ports have a Windows adapter set'));
+    assert.ok(r.errors.includes('No ports have a current adapter name set'));
     s.network.ports['Media'] = { adapter: '100G' };
     const r2 = N.validateMachine(s, s.machines[7]);
     assert.deepStrictEqual(r2.errors, []);
@@ -89,30 +89,32 @@ const tests = {
     assert.ok(!/[^\r]\n/.test(files[0].text) && !/[^\r]\n/.test(files[1].text));
     assert.ok(files[1].bom && !files[0].bom);
   },
-  'adapter rename: planned, validated, written to script': () => {
+  'rename to port name: uses the port label as the new adapter name': () => {
     const s = passion();
-    s.network.ports['E - Media'] = { rename: 'E - Content 100Gbit' };
-    s.network.ports['D - Media'] = { rename: 'D - Content 100Gbit' };
-    assert.strictEqual(N.plan(s, s.machines[0]).adapters[3].rename, 'E - Content 100Gbit');
-    assert.strictEqual(N.plan(s, s.machines[5]).adapters[3].rename, 'D - Content 100Gbit');
-    assert.strictEqual(N.plan(s, s.machines[0]).adapters[0].rename, '');
+    s.machines.slice(0, 5).forEach((m) => (m.ports[3].port = 'E - Content 100Gbit'));
+    s.network.ports['E - Content 100Gbit'] = { renameToPort: true };
+    const a = N.plan(s, s.machines[0]).adapters;
+    assert.deepStrictEqual([a[3].match, a[3].rename], ['E', 'E - Content 100Gbit']);
+    assert.strictEqual(a[0].rename, '');
     assert.deepStrictEqual(N.validateMachine(s, s.machines[0]), { errors: [], warnings: [] });
     assert.ok(N.buildPs1(s, s.machines[0], { number: 1 }).includes("Rename = 'E - Content 100Gbit'"));
-    s.network.ports['E - Media'] = { rename: 'Content' };
-    assert.ok(N.validateMachine(s, s.machines[0]).warnings.some((w) => w.includes("doesn't start with \"E\"")));
-    s.network.ports['E - Media'] = { rename: 'E "x"' };
-    assert.ok(N.validateMachine(s, s.machines[0]).errors.some((e) => e.includes('quotes')));
-    s.network.ports['E - Media'] = { rename: 'E-Content' };
-    assert.deepStrictEqual(N.validateMachine(s, s.machines[0]).warnings, []);
+    assert.strictEqual(N.plan(s, s.machines[5]).adapters[3].rename, '', 'GX3 D port not ticked');
   },
-  'adapter rename: duplicates and conflicts are errors': () => {
+  'rename to port name: bad names and shared adapters are errors': () => {
     const s = passion();
-    s.network.ports['C - Media'] = { rename: 'X media' };
-    s.network.ports['E - Media'] = { rename: 'x MEDIA' };
-    assert.ok(N.validateMachine(s, s.machines[0]).errors.some((e) => e.includes('both be renamed')));
+    s.machines[0].ports[2].port = 'C - "media"';
+    s.network.ports['C - "media"'] = { renameToPort: true };
+    assert.ok(N.validateMachine(s, s.machines[0]).errors.some((e) => e.includes('quotes')));
     const t = passion();
-    ['Trunk - d3Net', 'Trunk - sACN'].forEach((l, k) => (t.network.ports[l] = { adapter: 'T', rename: k ? 'T - two' : 'T - one' }));
-    assert.ok(N.validateMachine(t, t.machines[7]).errors.some((e) => e.includes('different new names')));
+    ['Trunk - d3Net', 'Trunk - sACN'].forEach((l) => (t.network.ports[l] = { adapter: 'T', renameToPort: true }));
+    assert.ok(N.validateMachine(t, t.machines[7]).errors.some((e) => e.includes('Untick rename')));
+  },
+  'v1.3.0 shows: old rename text turns into the tick box': () => {
+    const s = passion();
+    s.network.ports['E - Media'] = { rename: 'E - Content 100Gbit' };
+    assert.strictEqual(N.portSettings(s, 'E - Media').renameToPort, true);
+    assert.strictEqual('rename' in N.portSettings(s, 'E - Media'), false);
+    assert.strictEqual(N.portSettings(s, 'A - d3Net').renameToPort, false);
   },
   'discover: host list and query packet': () => {
     const h = D.hostList('192.168.10.50', 24);
@@ -150,8 +152,9 @@ fs.mkdirSync(out, { recursive: true });
 const s = passion();
 s.network.ports['C - Media'] = { gateway: '192.168.30.1', dns: '192.168.30.1, 8.8.8.8' };
 s.network.ports['Media'] = { adapter: 'Zz' };
-s.network.ports['E - Media'] = { rename: 'E - Content 100Gbit' };
-s.network.ports['D - Media'] = { rename: 'D - Content 100Gbit' };
+s.machines.forEach((m) => m.ports.forEach((p) => { if (p.port === 'E - Media' || p.port === 'D - Media') p.port = p.port[0] + ' - Content 100Gbit'; }));
+s.network.ports['E - Content 100Gbit'] = { renameToPort: true };
+s.network.ports['D - Content 100Gbit'] = { adapter: 'D', renameToPort: true };
 [[0, 'gx3plus'], [5, 'gx3'], [7, 'editor']].forEach(([i, tag]) => {
   N.buildFiles(s, s.machines[i], { number: i + 1, baseName: tag }).forEach((f) => {
     fs.writeFileSync(path.join(out, f.name), Buffer.concat([f.bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(f.text)]));

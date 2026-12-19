@@ -82,10 +82,10 @@
       body.appendChild(el('tr', {},
         el('td', { text: label }),
         el('td', {}, el('input', { value: st.adapter, placeholder: 'skip', spellcheck: 'false', oninput: (e) => update('adapter', e.target.value) })),
+        el('td', { class: 'center' }, el('input', { type: 'checkbox', checked: st.renameToPort, title: `Rename the adapter to "${label}"`, onchange: (e) => update('renameToPort', e.target.checked) })),
         el('td', {}, mask),
         el('td', {}, el('input', { value: st.gateway, placeholder: 'none', spellcheck: 'false', oninput: (e) => update('gateway', e.target.value) })),
-        el('td', {}, el('input', { value: st.dns, placeholder: 'none', spellcheck: 'false', oninput: (e) => update('dns', e.target.value) })),
-        el('td', {}, el('input', { value: st.rename, placeholder: 'keep name', spellcheck: 'false', oninput: (e) => update('rename', e.target.value) }))
+        el('td', {}, el('input', { value: st.dns, placeholder: 'none', spellcheck: 'false', oninput: (e) => update('dns', e.target.value) }))
       ));
     });
     $('netRename').checked = show.network.renameComputer !== false;

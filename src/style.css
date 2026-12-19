@@ -133,3 +133,4 @@ dialog#findDlg .row-head:first-child { margin-top: 0; }
 .net-found tr.match td { color: #7fd58f; }
 .log .warn { color: #d9b36c; }
 #findName { flex: 1; font-size: 13px; }
+.net-ports td.center { text-align: center; vertical-align: middle; }
