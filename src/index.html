@@ -91,10 +91,10 @@
       <div class="panel">
         <h2>Windows adapters</h2>
         <table class="net-ports">
-          <thead><tr><th>Port (from machines)</th><th>Windows adapter</th><th>Subnet mask</th><th>Gateway</th><th>DNS</th></tr></thead>
+          <thead><tr><th>Port (from machines)</th><th>Windows adapter</th><th>Subnet mask</th><th>Gateway</th><th>DNS</th><th>Rename adapter to</th></tr></thead>
           <tbody id="netPorts"></tbody>
         </table>
-        <p class="hint">disguise names its adapters by port letter, for example "A - d3net 1Gbit", so "A" finds that adapter. You can also type the full adapter name. Leave it blank to skip that port. The IPs come from the machines on the Wallpapers tab.</p>
+        <p class="hint">disguise names its adapters by port letter, for example "A - d3net 1Gbit", so "A" finds that adapter. You can also type the full adapter name. Leave it blank to skip that port. The IPs come from the machines on the Wallpapers tab. "Rename adapter to" is optional, for example "E - Content 100Gbit". Keep the port letter at the start so the script can find the adapter next time. If d3Manager has a network adapter selected, check it again after renaming.</p>
         <label class="check"><input id="netRename" type="checkbox" /> Rename each computer to its PC name</label>
       </div>
 

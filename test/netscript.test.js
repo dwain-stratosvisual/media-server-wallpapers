@@ -89,6 +89,31 @@ const tests = {
     assert.ok(!/[^\r]\n/.test(files[0].text) && !/[^\r]\n/.test(files[1].text));
     assert.ok(files[1].bom && !files[0].bom);
   },
+  'adapter rename: planned, validated, written to script': () => {
+    const s = passion();
+    s.network.ports['E - Media'] = { rename: 'E - Content 100Gbit' };
+    s.network.ports['D - Media'] = { rename: 'D - Content 100Gbit' };
+    assert.strictEqual(N.plan(s, s.machines[0]).adapters[3].rename, 'E - Content 100Gbit');
+    assert.strictEqual(N.plan(s, s.machines[5]).adapters[3].rename, 'D - Content 100Gbit');
+    assert.strictEqual(N.plan(s, s.machines[0]).adapters[0].rename, '');
+    assert.deepStrictEqual(N.validateMachine(s, s.machines[0]), { errors: [], warnings: [] });
+    assert.ok(N.buildPs1(s, s.machines[0], { number: 1 }).includes("Rename = 'E - Content 100Gbit'"));
+    s.network.ports['E - Media'] = { rename: 'Content' };
+    assert.ok(N.validateMachine(s, s.machines[0]).warnings.some((w) => w.includes("doesn't start with \"E\"")));
+    s.network.ports['E - Media'] = { rename: 'E "x"' };
+    assert.ok(N.validateMachine(s, s.machines[0]).errors.some((e) => e.includes('quotes')));
+    s.network.ports['E - Media'] = { rename: 'E-Content' };
+    assert.deepStrictEqual(N.validateMachine(s, s.machines[0]).warnings, []);
+  },
+  'adapter rename: duplicates and conflicts are errors': () => {
+    const s = passion();
+    s.network.ports['C - Media'] = { rename: 'X media' };
+    s.network.ports['E - Media'] = { rename: 'x MEDIA' };
+    assert.ok(N.validateMachine(s, s.machines[0]).errors.some((e) => e.includes('both be renamed')));
+    const t = passion();
+    ['Trunk - d3Net', 'Trunk - sACN'].forEach((l, k) => (t.network.ports[l] = { adapter: 'T', rename: k ? 'T - two' : 'T - one' }));
+    assert.ok(N.validateMachine(t, t.machines[7]).errors.some((e) => e.includes('different new names')));
+  },
   'discover: host list and query packet': () => {
     const h = D.hostList('192.168.10.50', 24);
     assert.strictEqual(h.length, 253);
@@ -125,6 +150,8 @@ fs.mkdirSync(out, { recursive: true });
 const s = passion();
 s.network.ports['C - Media'] = { gateway: '192.168.30.1', dns: '192.168.30.1, 8.8.8.8' };
 s.network.ports['Media'] = { adapter: 'Zz' };
+s.network.ports['E - Media'] = { rename: 'E - Content 100Gbit' };
+s.network.ports['D - Media'] = { rename: 'D - Content 100Gbit' };
 [[0, 'gx3plus'], [5, 'gx3'], [7, 'editor']].forEach(([i, tag]) => {
   N.buildFiles(s, s.machines[i], { number: i + 1, baseName: tag }).forEach((f) => {
     fs.writeFileSync(path.join(out, f.name), Buffer.concat([f.bom ? Buffer.from([0xef, 0xbb, 0xbf]) : Buffer.alloc(0), Buffer.from(f.text)]));
