@@ -120,3 +120,15 @@ main.tab.hidden { display: none; }
   border-radius: 4px; padding: 8px; font: 11px ui-monospace, Consolas, Menlo, monospace; color: #bbb; white-space: pre;
 }
 .actions .spacer { flex: 1; }
+
+dialog#findDlg {
+  width: 680px; max-width: 92vw; background: #1e1e1e; color: #ddd; border: 1px solid #3a3a3a;
+  border-radius: 8px; padding: 14px;
+}
+dialog#findDlg::backdrop { background: rgba(0, 0, 0, .6); }
+dialog#findDlg .row-head { margin: 10px 0 6px; }
+dialog#findDlg .row-head:first-child { margin-top: 0; }
+.find-help { background: #2a2416; border: 1px solid #5a4a22; border-radius: 5px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: #e6d3a3; }
+.find-help ol { margin: 4px 0 0; padding-left: 20px; }
+.net-found tr.match td { color: #7fd58f; }
+.log .warn { color: #d9b36c; }

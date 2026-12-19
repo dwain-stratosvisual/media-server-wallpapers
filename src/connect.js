@@ -3,6 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
+const netSock = require('net');
 
 const GUEST = 'guest';
 // net use errors where retrying with other credentials cannot help.
@@ -28,6 +29,18 @@ function defaultRun(cmd, args, timeout) {
       resolve({ ok: !err, code: err ? err.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
   });
+}
+
+// True if the host accepts a TCP connection on an SMB port (445, or 139 for older setups).
+function defaultProbe(host, timeout = 3000) {
+  const tryPort = (port) => new Promise((resolve) => {
+    const sock = netSock.connect({ host, port });
+    const done = (ok) => { sock.destroy(); resolve(ok); };
+    sock.setTimeout(timeout, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
+  });
+  return Promise.all([tryPort(445), tryPort(139)]).then(([a, b]) => a || b);
 }
 
 function netError(r) {
@@ -62,6 +75,7 @@ function parseMounts(text) {
 function createConnector(opts = {}) {
   const platform = opts.platform || process.platform;
   const run = opts.run || defaultRun;
+  const probe = opts.probe || defaultProbe;
   const mountRoot = opts.mountRoot;
   const mkdir = opts.mkdir || ((d) => fs.promises.mkdir(d, { recursive: true }));
   const net = opts.net || (process.env.SystemRoot ? path.join(process.env.SystemRoot, 'System32', 'net.exe') : 'net');
@@ -78,7 +92,7 @@ function createConnector(opts = {}) {
 
     let res = await tryUser(GUEST);
     if (res.ok) return finish(p.unc);
-    if (UNREACHABLE.has(res.err.code)) return { ok: false, error: `Machine not reachable (${p.host})` };
+    if (UNREACHABLE.has(res.err.code)) return unreachable(p);
     if (res.err.code === SHARE_MISSING) return { ok: false, error: `Share "${p.share}" not found on ${p.host}` };
     if (res.err.guestBlocked) return blocked();
 
@@ -138,20 +152,32 @@ function createConnector(opts = {}) {
       }
       last = (r.stderr || r.stdout).trim().split(/\r?\n/).pop() || `mount failed (${r.code})`;
       if (/no route|timed out|host is down|could not resolve|unreachable/i.test(last)) {
-        return { ok: false, error: `Machine not reachable (${p.host})` };
+        return unreachable(p);
       }
     }
     return { ok: false, error: `Guest sign-in refused by ${p.host}: ${last}` };
   }
 
-  // Returns { ok, dir (local path to use), steps, error }. Non-share paths pass through.
+  function unreachable(p) {
+    return { ok: false, unreachable: true, host: p.host, error: `Machine not reachable (${p.host})` };
+  }
+
+  async function connect(p, steps) {
+    if (!(await probe(p.host))) return unreachable(p);
+    return platform === 'win32' ? windows(p, steps) : mac(p, steps);
+  }
+
+  // Returns { ok, dir (local path to use), steps, error, unreachable }. Local paths pass through.
   function prepare(dir) {
     const steps = [];
     const p = parseShare(dir);
+    if (!p && /^(smb:|\\\\|\/\/)/i.test(String(dir || '').trim())) {
+      return Promise.resolve({ ok: false, steps, error: 'Network path has no machine IP or name. Check the IP of the first port' });
+    }
     if (!p || (platform !== 'win32' && platform !== 'darwin')) return Promise.resolve({ ok: true, dir, steps });
     const key = `${p.host}\\${p.share}`.toLowerCase();
     if (!inflight.has(key)) {
-      const job = (platform === 'win32' ? windows(p, steps) : mac(p, steps))
+      const job = connect(p, steps)
         .catch((err) => ({ ok: false, error: err.message }))
         .finally(() => inflight.delete(key));
       inflight.set(key, job.then((r) => ({ ...r, steps: [...steps] })));

@@ -279,7 +279,12 @@
       for (const f of filesFor(m, i)) {
         const res = await api.writeFile(dir, f.name, f.bytes);
         (res.steps || []).forEach((s) => log(`  ${s}`));
-        if (!res.ok) { good = false; log(`✗ ${i + 1}. ${m.role} → ${dir} · ${res.error}`, 'err'); break; }
+        if (!res.ok) {
+          good = false;
+          log(`✗ ${i + 1}. ${m.role} → ${dir} · ${res.error}`, 'err');
+          if (res.unreachable) log(`  ⚠ Nothing answered at ${res.host}. If it still has an old show's IPs, set its A port to DHCP, then use Find machines → Assign to.`, 'warn');
+          break;
+        }
       }
       if (good) { ok++; log(`✓ ${i + 1}. ${m.role} → ${dir}`, 'ok'); }
     }));

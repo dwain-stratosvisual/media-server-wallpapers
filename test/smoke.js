@@ -14,8 +14,8 @@ async function connectorTests() {
     return { run, calls };
   };
   const fail = (code, text) => ({ ok: false, code: 2, stdout: '', stderr: `System error ${code} has occurred.\n\n${text || ''}` });
-  const win = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'win32', run: f.run, net: 'net' }) }; };
-  const mac = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'darwin', run: f.run, mountRoot: '/m', mkdir: async () => {} }) }; };
+  const win = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'win32', run: f.run, net: 'net', probe: async () => true }) }; };
+  const mac = (h) => { const f = fake(h); return { f, c: createConnector({ platform: 'darwin', run: f.run, mountRoot: '/m', mkdir: async () => {}, probe: async () => true }) }; };
   const dir = '\\\\192.168.10.201\\d3 Projects';
   const tests = {
     'parse share paths': async () => {
@@ -77,6 +77,23 @@ async function connectorTests() {
       const { f, c } = win();
       const r = await c.prepare('C:\\exports');
       assert.ok(r.ok && r.dir === 'C:\\exports' && f.calls.length === 0);
+    },
+    'unreachable host: no sign-in attempted (mac + win)': async () => {
+      for (const platform of ['darwin', 'win32']) {
+        const f = fake();
+        const c = createConnector({ platform, run: f.run, net: 'net', mountRoot: '/m', mkdir: async () => {}, probe: async () => false });
+        const r = await c.prepare(dir);
+        assert.ok(!r.ok && r.unreachable && r.host === '192.168.10.201', platform);
+        assert.strictEqual(f.calls.length, 0, platform);
+      }
+    },
+    'empty IP in network path is an error, not a pass-through': async () => {
+      const { f, c } = mac();
+      for (const bad of ['\\\\\\d3 Projects', '\\\\', 'smb:///d3 Projects']) {
+        const r = await c.prepare(bad);
+        assert.ok(!r.ok && /no machine IP/.test(r.error), bad);
+      }
+      assert.strictEqual(f.calls.length, 0);
     },
     'mac: reuse existing guest mount': async () => {
       const { f, c } = mac((cmd) => (cmd === '/sbin/mount' ? { ok: true, stdout: '//guest@192.168.10.201/d3%20Projects on /Volumes/d3 Projects (smbfs, nodev, nosuid, mounted by me)\n', stderr: '' } : null));
@@ -166,6 +183,27 @@ app.whenReady().then(async () => {
   console.log('script files:', fs.readdirSync('/tmp/deploytest/passion-dir').join(', '));
   const img2 = await win.webContents.capturePage();
   fs.writeFileSync(path.join(out, 'ui-network.png'), img2.toPNG());
+  const find = await win.webContents.executeJavaScript(`(async () => {
+    document.querySelector('[data-tab="tabWallpapers"]').click();
+    const el = document.getElementById('optDeploy');
+    el.value = '\\\\\\\\{ip1}\\\\d3 Projects';
+    el.dispatchEvent(new Event('input'));
+    document.querySelectorAll('#machines .machine')[0].querySelector('input[data-p="ip"]').value = '';
+    document.querySelectorAll('#machines .machine')[0].querySelector('input[data-p="ip"]').dispatchEvent(new Event('input'));
+    document.querySelectorAll('#machines .machine')[1].querySelector('input[data-p="ip"]').value = '127.0.0.9';
+    document.querySelectorAll('#machines .machine')[1].querySelector('input[data-p="ip"]').dispatchEvent(new Event('input'));
+    document.getElementById('log').innerHTML = '';
+    document.querySelectorAll('#machines .machine')[0].querySelector('[data-a="connect"]').click();
+    document.querySelectorAll('#machines .machine')[1].querySelector('[data-a="connect"]').click();
+    await new Promise((r) => setTimeout(r, 4500));
+    const log = document.getElementById('log').innerText;
+    document.querySelectorAll('#machines .machine')[1].querySelector('[data-a="browse"]').click();
+    await new Promise((r) => setTimeout(r, 500));
+    return { log, dialogOpen: document.getElementById('findDlg').open, title: document.getElementById('findTitle').textContent, ifaces: document.getElementById('findIface').options.length };
+  })()`);
+  console.log('find:', JSON.stringify(find, null, 1));
+  const img3 = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(out, 'ui-find.png'), img3.toPNG());
   console.log('done', result.files.length);
   app.quit();
 });

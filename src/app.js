@@ -287,10 +287,7 @@
         status.clear();
         changed(true);
       });
-      act('browse', async () => {
-        const dir = await api.chooseFolder(`d3 Projects folder for ${m.role || 'machine ' + (i + 1)}`);
-        if (dir) { m.deployFolder = dir; changed(true); }
-      });
+      act('browse', () => openFind(i));
       act('connect', async () => {
         const dir = deployFolderFor(m, i);
         setStatus(i, 'busy', 'connecting…');
@@ -298,6 +295,7 @@
         logSteps(res);
         setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'connected' : 'failed');
         log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
+        warnUnreachable(res, i);
       });
       act('send', () => sendMachines([i]));
 
@@ -378,6 +376,109 @@
     (res.steps || []).forEach((st) => log(`  ${st}`));
   }
 
+  function warnUnreachable(res, i) {
+    if (!res.unreachable) return;
+    log(`  ⚠ Nothing answered at ${res.host}. If this server came from another show it still has that show's IPs. ` +
+      `Set its A port to DHCP (and your laptop's adapter), then click … next to Connect on machine ${i + 1} to find it.`, 'warn');
+  }
+
+  // ---------- find a machine on the network ----------
+  let findIndex = -1;
+  let findScanning = false;
+  let findHosts = [];
+  let findIfaces = [];
+
+  async function loadFindIfaces() {
+    findIfaces = await api.listInterfaces();
+    const sel = $('findIface');
+    sel.innerHTML = '';
+    findIfaces.forEach((f, k) => sel.add(new Option(`${f.name} · ${f.address}/${f.prefix}`, String(k))));
+    if (!findIfaces.length) sel.add(new Option('No network adapters found', ''));
+    const auto = findIfaces.findIndex((f) => f.address.startsWith('169.254.'));
+    if (auto >= 0) sel.value = String(auto);
+  }
+
+  function renderFind() {
+    const m = show.machines[findIndex];
+    const body = $('findList');
+    body.innerHTML = '';
+    if (!findHosts.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.className = 'hint';
+      td.textContent = findScanning ? 'Searching…' : 'No machines found yet.';
+      tr.appendChild(td);
+      body.appendChild(tr);
+      return;
+    }
+    findHosts.forEach((h) => {
+      const tr = document.createElement('tr');
+      if (m && h.name.toLowerCase() === String(m.pcName || '').toLowerCase()) tr.className = 'match';
+      [h.name, h.ip, h.mac || ''].forEach((t) => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+      const td = document.createElement('td');
+      const b = document.createElement('button');
+      b.textContent = 'Use';
+      b.addEventListener('click', () => useFound(h));
+      td.appendChild(b);
+      tr.appendChild(td);
+      body.appendChild(tr);
+    });
+  }
+
+  function useFound(h) {
+    const m = show.machines[findIndex];
+    if (!m) return;
+    const base = fill(show.options.deployFolder || DEFAULT_DEPLOY, m, findIndex);
+    const rest = base.match(/^\\\\[^\\]*(\\.+)$/);
+    m.deployFolder = `\\\\${h.ip}${rest ? rest[1] : '\\d3 Projects'}`;
+    log(`${findIndex + 1}. ${m.role} now uses ${m.deployFolder} (${h.name}). Clear its folder box to go back to the show default.`);
+    status.delete(findIndex);
+    $('findDlg').close();
+    changed(true);
+  }
+
+  async function openFind(i) {
+    findIndex = i;
+    const m = show.machines[i];
+    $('findTitle').textContent = `Find ${i + 1}. ${m.role || 'machine'} on the network`;
+    if (!findScanning) $('findInfo').textContent = 'Pick the adapter connected to the servers, then Scan.';
+    renderFind();
+    $('findDlg').showModal();
+    await loadFindIfaces();
+  }
+
+  async function findScan() {
+    if (findScanning) { api.cancelScan(); return; }
+    const f = findIfaces[Number($('findIface').value)];
+    if (!f) return;
+    findScanning = true;
+    findHosts = [];
+    $('findScan').textContent = 'Stop';
+    renderFind();
+    const res = await api.scanNetwork(f.address, f.prefix);
+    findScanning = false;
+    $('findScan').textContent = 'Scan';
+    if (!res.ok) {
+      $('findInfo').textContent = `Scan failed: ${res.error}`;
+    } else {
+      findHosts = res.hosts.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      $('findInfo').textContent = findHosts.length
+        ? `Found ${findHosts.length}. Click Use on the right one (a fresh or old-show server shows its current name).`
+        : 'Nothing found. Check the server is set to DHCP, your laptop adapter too, and both are on the same switch.';
+    }
+    renderFind();
+  }
+
+  api.onScanFound((h) => {
+    if (!findScanning || findHosts.some((x) => x.ip === h.ip)) return;
+    findHosts.push(h);
+    renderFind();
+  });
+  api.onScanProgress((p) => {
+    if (findScanning) $('findInfo').textContent = `Searching… ${p.sent.toLocaleString()} of ${p.total.toLocaleString()} addresses, ${p.found} found`;
+  });
+
   async function checkFolders() {
     log('Checking d3 Projects folders…');
     await Promise.all(
@@ -388,6 +489,7 @@
         logSteps(res);
         setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'folder found' : 'not found');
         log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
+        warnUnreachable(res, i);
       })
     );
   }
@@ -405,7 +507,7 @@
         const res = await api.writeFile(dir, name, await renderToBytes(m, met));
         logSteps(res);
         if (res.ok) { ok++; setStatus(i, 'ok', 'sent'); log(`✓ ${i + 1}. ${m.role} → ${res.path}`, 'ok'); }
-        else { setStatus(i, 'err', 'failed'); log(`✗ ${i + 1}. ${m.role} → ${dir} · ${res.error}`, 'err'); }
+        else { setStatus(i, 'err', 'failed'); log(`✗ ${i + 1}. ${m.role} → ${dir} · ${res.error}`, 'err'); warnUnreachable(res, i); }
       })
     );
     log(`Sent ${ok} of ${indexes.length}.`);
@@ -457,6 +559,15 @@
     $('btnExportAll').addEventListener('click', () => exportMachines(show.machines.map((_, i) => i)));
     $('btnExportOne').addEventListener('click', () => show.machines[selected] && exportMachines([selected]));
     $('btnCheck').addEventListener('click', checkFolders);
+    $('findClose').addEventListener('click', () => { if (findScanning) api.cancelScan(); $('findDlg').close(); });
+    $('findIfaceRefresh').addEventListener('click', loadFindIfaces);
+    $('findScan').addEventListener('click', findScan);
+    $('findFolder').addEventListener('click', async () => {
+      const m = show.machines[findIndex];
+      if (!m) return;
+      const dir = await api.chooseFolder(`d3 Projects folder for ${m.role || 'machine ' + (findIndex + 1)}`);
+      if (dir) { m.deployFolder = dir; status.delete(findIndex); $('findDlg').close(); changed(true); }
+    });
     document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
       document.querySelectorAll('main.tab').forEach((t) => t.classList.toggle('hidden', t.id !== b.dataset.tab));

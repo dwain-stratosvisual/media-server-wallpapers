@@ -144,6 +144,34 @@
     </section>
   </main>
 
+  <dialog id="findDlg">
+    <div class="row-head">
+      <h2 id="findTitle">Find machine</h2>
+      <div class="spacer"></div>
+      <button id="findClose">Close</button>
+    </div>
+    <div class="find-help">
+      <b>Can't reach a server from an old show?</b> It still has that show's IPs.
+      <ol>
+        <li>On the server (KVM), set its <b>A port</b> to DHCP: Network Connections → A adapter → Properties → IPv4 → <i>Obtain an IP address automatically</i>.</li>
+        <li>Set your laptop's adapter on that network to DHCP too.</li>
+        <li>Wait about a minute, then Scan below and click <b>Use</b> on the server.</li>
+      </ol>
+    </div>
+    <div class="row-head">
+      <select id="findIface"></select>
+      <button id="findIfaceRefresh" title="Refresh adapter list">↻</button>
+      <button id="findScan" class="primary">Scan</button>
+      <div class="spacer"></div>
+      <button id="findFolder">Choose folder instead…</button>
+    </div>
+    <div id="findInfo" class="hint"></div>
+    <table class="net-found">
+      <thead><tr><th>Name</th><th>IP</th><th>MAC</th><th></th></tr></thead>
+      <tbody id="findList"></tbody>
+    </table>
+  </dialog>
+
   <template id="machineTpl">
     <div class="machine">
       <div class="m-head">
@@ -172,7 +200,7 @@
         <button data-a="addPort">+ Port</button>
         <div class="spacer"></div>
         <input data-f="deployFolder" class="m-deploy" placeholder="d3 Projects folder (blank = show default)" spellcheck="false" />
-        <button data-a="browse" title="Choose folder">…</button>
+        <button data-a="browse" title="Find this machine on the network, or choose a folder">…</button>
         <button data-a="connect" title="Sign in as guest (no password) and open the folder">Connect</button>
         <button data-a="send">Send</button>
       </div>
