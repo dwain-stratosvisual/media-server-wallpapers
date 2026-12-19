@@ -288,15 +288,7 @@
         changed(true);
       });
       act('browse', () => openFind(i));
-      act('connect', async () => {
-        const dir = deployFolderFor(m, i);
-        setStatus(i, 'busy', 'connecting…');
-        const res = await api.connectFolder(dir);
-        logSteps(res);
-        setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'connected' : 'failed');
-        log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
-        warnUnreachable(res, i);
-      });
+      act('connect', () => connectMachine(i));
       act('send', () => sendMachines([i]));
 
       el.addEventListener('mousedown', () => {
@@ -426,16 +418,35 @@
     });
   }
 
-  function useFound(h) {
-    const m = show.machines[findIndex];
-    if (!m) return;
-    const base = fill(show.options.deployFolder || DEFAULT_DEPLOY, m, findIndex);
+  async function connectMachine(i) {
+    const m = show.machines[i];
+    const dir = deployFolderFor(m, i);
+    setStatus(i, 'busy', 'connecting…');
+    const res = await api.connectFolder(dir);
+    logSteps(res);
+    setStatus(i, res.ok ? 'ok' : 'err', res.ok ? 'connected' : 'failed');
+    log(`${res.ok ? '✓' : '✗'} ${i + 1}. ${m.role}: ${dir}${res.ok ? '' : ' · ' + res.error}`, res.ok ? 'ok' : 'err');
+    warnUnreachable(res, i);
+    return res;
+  }
+
+  // Points the machine at \\<host>\<share> and connects straight away.
+  async function useHost(host, label) {
+    const i = findIndex;
+    const m = show.machines[i];
+    if (!m || !host) return;
+    const base = fill(show.options.deployFolder || DEFAULT_DEPLOY, m, i);
     const rest = base.match(/^\\\\[^\\]*(\\.+)$/);
-    m.deployFolder = `\\\\${h.ip}${rest ? rest[1] : '\\d3 Projects'}`;
-    log(`${findIndex + 1}. ${m.role} now uses ${m.deployFolder} (${h.name}). Clear its folder box to go back to the show default.`);
-    status.delete(findIndex);
+    m.deployFolder = `\\\\${host}${rest ? rest[1] : '\\d3 Projects'}`;
+    log(`${i + 1}. ${m.role} now uses ${m.deployFolder}${label ? ` (${label})` : ''}. Clear its folder box to go back to the show default.`);
+    status.delete(i);
     $('findDlg').close();
     changed(true);
+    await connectMachine(i);
+  }
+
+  function useFound(h) {
+    useHost(h.ip, h.name);
   }
 
   async function openFind(i) {
@@ -561,6 +572,14 @@
     $('btnCheck').addEventListener('click', checkFolders);
     $('findClose').addEventListener('click', () => { if (findScanning) api.cancelScan(); $('findDlg').close(); });
     $('findIfaceRefresh').addEventListener('click', loadFindIfaces);
+    const byName = () => {
+      const name = $('findName').value.trim().replace(/^(smb:)?[\\/]+/i, '').split(/[\\/]/)[0];
+      if (!name) { $('findName').focus(); return; }
+      if (findScanning) api.cancelScan();
+      useHost(name);
+    };
+    $('findByName').addEventListener('click', byName);
+    $('findName').addEventListener('keydown', (e) => { if (e.key === 'Enter') byName(); });
     $('findScan').addEventListener('click', findScan);
     $('findFolder').addEventListener('click', async () => {
       const m = show.machines[findIndex];

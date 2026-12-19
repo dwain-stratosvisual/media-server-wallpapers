@@ -87,6 +87,18 @@ async function connectorTests() {
         assert.strictEqual(f.calls.length, 0, platform);
       }
     },
+    'name the app cannot resolve: still let the OS try (NetBIOS)': async () => {
+      const f = fake();
+      const c = createConnector({ platform: 'darwin', run: f.run, mountRoot: '/m', mkdir: async () => {}, probe: async () => null });
+      const r = await c.prepare('\\\\GX3-4488\\d3 Projects');
+      assert.ok(r.ok, r.error);
+      assert.ok(f.calls.includes('/sbin/mount_smbfs -N //guest:@GX3-4488/d3%20Projects /m/GX3-4488_d3_Projects'), f.calls.join('\n'));
+    },
+    'mac: reuse a Finder mount made by name (GUEST, any case)': async () => {
+      const { f, c } = mac((cmd) => (cmd === '/sbin/mount' ? { ok: true, stdout: '//GUEST:@gx3-4488/d3%20Projects on /Volumes/d3 Projects-1 (smbfs, nodev, nosuid, mounted by me)\n', stderr: '' } : null));
+      const r = await c.prepare('\\\\GX3-4488\\d3 Projects');
+      assert.ok(r.ok && r.dir === '/Volumes/d3 Projects-1', JSON.stringify(r)); assert.strictEqual(f.calls.length, 1);
+    },
     'empty IP in network path is an error, not a pass-through': async () => {
       const { f, c } = mac();
       for (const bad of ['\\\\\\d3 Projects', '\\\\', 'smb:///d3 Projects']) {
@@ -199,7 +211,12 @@ app.whenReady().then(async () => {
     const log = document.getElementById('log').innerText;
     document.querySelectorAll('#machines .machine')[1].querySelector('[data-a="browse"]').click();
     await new Promise((r) => setTimeout(r, 500));
-    return { log, dialogOpen: document.getElementById('findDlg').open, title: document.getElementById('findTitle').textContent, ifaces: document.getElementById('findIface').options.length };
+    const dialogOpen = document.getElementById('findDlg').open;
+    document.getElementById('findName').value = 'smb://GX3-4488/whatever';
+    document.getElementById('findByName').click();
+    await new Promise((r) => setTimeout(r, 800));
+    const folderBox = document.querySelectorAll('#machines .machine')[1].querySelector('[data-f="deployFolder"]').value;
+    return { log: document.getElementById('log').innerText, dialogOpen, closedAfter: !document.getElementById('findDlg').open, folderBox, title: document.getElementById('findTitle').textContent, ifaces: document.getElementById('findIface').options.length };
   })()`);
   console.log('find:', JSON.stringify(find, null, 1));
   const img3 = await win.webContents.capturePage();

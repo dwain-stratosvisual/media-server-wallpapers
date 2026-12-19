@@ -132,3 +132,4 @@ dialog#findDlg .row-head:first-child { margin-top: 0; }
 .find-help ol { margin: 4px 0 0; padding-left: 20px; }
 .net-found tr.match td { color: #7fd58f; }
 .log .warn { color: #d9b36c; }
+#findName { flex: 1; font-size: 13px; }

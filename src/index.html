@@ -155,8 +155,12 @@
       <ol>
         <li>On the server (KVM), set its <b>A port</b> to DHCP: Network Connections → A adapter → Properties → IPv4 → <i>Obtain an IP address automatically</i>.</li>
         <li>Set your laptop's adapter on that network to DHCP too.</li>
-        <li>Wait about a minute, then Scan below and click <b>Use</b> on the server.</li>
+        <li>Wait about a minute, then type the server's name below (the name shown on its desktop or in Windows, for example GX3-4488) and click <b>Connect by name</b>. Or Scan and click <b>Use</b>.</li>
       </ol>
+    </div>
+    <div class="row-head">
+      <input id="findName" placeholder="Server name, e.g. GX3-4488" spellcheck="false" />
+      <button id="findByName" class="primary">Connect by name</button>
     </div>
     <div class="row-head">
       <select id="findIface"></select>

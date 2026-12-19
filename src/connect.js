@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { execFile } = require('child_process');
 const netSock = require('net');
+const dns = require('dns').promises;
 
 const GUEST = 'guest';
 // net use errors where retrying with other credentials cannot help.
@@ -31,10 +32,20 @@ function defaultRun(cmd, args, timeout) {
   });
 }
 
-// True if the host accepts a TCP connection on an SMB port (445, or 139 for older setups).
-function defaultProbe(host, timeout = 3000) {
+// true: host accepts SMB (445, or 139 for older setups). false: resolved but nothing answered.
+// null: the name could not be resolved here; the OS's own SMB client may still find it (NetBIOS).
+async function defaultProbe(host, timeout = 3000) {
+  let address = host;
+  if (!netSock.isIP(host)) {
+    const names = /\./.test(host) ? [host] : [host, `${host}.local`];
+    address = null;
+    for (const n of names) {
+      try { address = (await dns.lookup(n, { family: 4 })).address; break; } catch { /* try next */ }
+    }
+    if (!address) return null;
+  }
   const tryPort = (port) => new Promise((resolve) => {
-    const sock = netSock.connect({ host, port });
+    const sock = netSock.connect({ host: address, port });
     const done = (ok) => { sock.destroy(); resolve(ok); };
     sock.setTimeout(timeout, () => done(false));
     sock.once('connect', () => done(true));
@@ -163,7 +174,7 @@ function createConnector(opts = {}) {
   }
 
   async function connect(p, steps) {
-    if (!(await probe(p.host))) return unreachable(p);
+    if ((await probe(p.host)) === false) return unreachable(p);
     return platform === 'win32' ? windows(p, steps) : mac(p, steps);
   }
 
